@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 项目主页
+    url: https://github.com/jackdizhu/dsh-plugin-create
+    about: 查看项目说明、模板与使用文档
+  - name: 使用文档
+    url: https://github.com/jackdizhu/dsh-plugin-create/blob/main/README.md
+    about: 阅读 README 后再提问，避免重复问题
