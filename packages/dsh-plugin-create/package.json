@@ -1,0 +1,49 @@
+{
+  "name": "dsh-plugin-create",
+  "version": "1.0.0",
+  "description": "CLI tool to quickly create DSH (DeepSeek Harness) plugins from templates",
+  "type": "commonjs",
+  "main": "lib/index.js",
+  "bin": {
+    "dsh-plugin-create": "lib/index.js"
+  },
+  "files": [
+    "lib",
+    "templates",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf lib",
+    "prepublishOnly": "npm run build",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "template",
+    "scaffold",
+    "cli",
+    "create"
+  ],
+  "private": false,
+  "author": "jackdizhu",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "commander": "^12.0.0",
+    "inquirer": "^8.2.6",
+    "chalk": "^4.1.2",
+    "ora": "^5.4.1",
+    "fs-extra": "^11.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/fs-extra": "^11.0.0",
+    "typescript": "^5.5.0"
+  }
+}

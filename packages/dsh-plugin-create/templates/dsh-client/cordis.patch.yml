@@ -1,0 +1,3 @@
+- insert:
+    - id: {{PLUGIN_NAME}}-client
+      name: {{PLUGIN_NAME}}-client
