@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-create",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CLI tool to quickly create DSH (DeepSeek Harness) plugins from templates",
   "type": "commonjs",
   "main": "lib/index.js",
@@ -31,6 +31,14 @@
   "private": false,
   "author": "jackdizhu",
   "license": "MIT",
+  "homepage": "https://github.com/jackdizhu/dsh-plugin-create",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jackdizhu/dsh-plugin-create.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jackdizhu/dsh-plugin-create/issues"
+  },
   "engines": {
     "node": ">=18"
   },
