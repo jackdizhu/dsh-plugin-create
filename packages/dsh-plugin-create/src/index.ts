@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander'
-import inquirer from 'inquirer'
-import type { DistinctQuestion } from 'inquirer'
 import chalk from 'chalk'
+import type { DistinctQuestion } from 'inquirer'
+import {
+  promptQuestions,
+  NonInteractiveError,
+  isInteractive,
+} from './interactive'
 import ora from 'ora'
 import * as path from 'path'
 import * as fs from 'fs-extra'
@@ -77,6 +81,11 @@ program
     'Skip automatic install after generation',
     false,
   )
+  .option(
+    '-y, --yes',
+    'Non-interactive mode: accept all defaults / CLI-provided args without prompting',
+    false,
+  )
   .action(async (nameArg: string | undefined, rawOpts: Record<string, any>) => {
     console.log()
     console.log(
@@ -95,6 +104,13 @@ program
     const noSslVerify = Boolean(rawOpts['no-ssl-verify'] || rawOpts.noSslVerify)
     let autoInstall = rawOpts.install === undefined ? undefined : Boolean(rawOpts.install)
     const outputFlag = String(rawOpts.output || '')
+    const yes = Boolean(rawOpts.yes)
+    const envNonInteractive =
+      Boolean(process.env.CI) ||
+      Boolean(process.env.DSH_NONINTERACTIVE) ||
+      process.env.TERM === 'dumb'
+    // Non-interactive when explicitly requested, forced by env, or no TTY.
+    const nonInteractive = yes || envNonInteractive || !isInteractive()
 
     // ── Collect answers interactively if not provided via CLI args ────
     const prompts: DistinctQuestion[] = []
@@ -190,17 +206,37 @@ program
       })
     }
 
-    // Execute interactive prompts
-    if (prompts.length > 0) {
-      const answers = await inquirer.prompt(prompts)
-      if (answers.name) pluginName = String(answers.name)
-      if (answers.description) description = String(answers.description)
-      if (answers.author) author = String(answers.author)
-      if (answers.mode) mode = String(answers.mode) as PluginMode
-      if (answers.source === 'local') useLocal = true
-      if (answers.customTemplate) template = String(answers.customTemplate)
-      if (answers.install !== undefined) autoInstall = Boolean(answers.install)
+    // Execute interactive prompts (with TTY / raw-mode compatibility).
+    // - PowerShell / real TTY + raw mode → inquirer
+    // - Git Bash / MinTTY (TTY but broken raw mode) → raw-mode-free fallback
+    // - no TTY / CI / --yes → skip and use args + defaults (never hang)
+    let answers: Record<string, any> = {}
+    if (prompts.length > 0 && !nonInteractive) {
+      try {
+        answers = await promptQuestions(prompts)
+      } catch (err) {
+        if (err instanceof NonInteractiveError) {
+          console.log(
+            chalk.yellow('  ⚠ ') +
+              chalk.gray(
+                'Non-interactive environment detected; using provided arguments and defaults.',
+              ),
+          )
+        } else {
+          throw err
+        }
+      }
     }
+
+    if (answers.name) pluginName = String(answers.name)
+    if (answers.description) description = String(answers.description)
+    if (answers.author) author = String(answers.author)
+    if (answers.mode) mode = String(answers.mode) as PluginMode
+    if (answers.source === 'local') useLocal = true
+    if (answers.customTemplate) template = String(answers.customTemplate)
+    if (answers.install !== undefined) autoInstall = Boolean(answers.install)
+    // Parity with interactive default when running non-interactively.
+    if (nonInteractive && autoInstall === undefined) autoInstall = true
 
     // ── Validate ─────────────────────────────────────────────────────
     if (!isValidName(pluginName)) {
@@ -220,16 +256,31 @@ program
       : path.resolve(process.cwd(), pluginName)
 
     if (await fs.pathExists(outputDir)) {
-      const { confirm } = await inquirer.prompt([
-        {
-          type: 'confirm',
-          name: 'confirm',
-          message: `Directory "${outputDir}" already exists. Overwrite?`,
-          default: false,
-        },
-      ])
-      if (!confirm) {
-        console.log(chalk.yellow('  ⚠ Aborted.'))
+      let overwrite = false
+      if (!nonInteractive) {
+        try {
+          const res = await promptQuestions([
+            {
+              type: 'confirm',
+              name: 'confirm',
+              message: `Directory "${outputDir}" already exists. Overwrite?`,
+              default: false,
+            } as DistinctQuestion,
+          ])
+          overwrite = Boolean(res.confirm)
+        } catch (err) {
+          if (err instanceof NonInteractiveError) {
+            overwrite = false
+          } else {
+            throw err
+          }
+        }
+      }
+      if (!overwrite) {
+        console.log(chalk.yellow('  ⚠ Aborted (target directory already exists).'))
+        console.log(
+          chalk.gray(`    Remove "${outputDir}" first, or choose a different name.`),
+        )
         process.exit(0)
       }
       await fs.remove(outputDir)

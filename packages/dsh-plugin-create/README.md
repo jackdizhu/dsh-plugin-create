@@ -25,6 +25,7 @@ This interactively asks for description, author, mode, and whether to install de
 | `--local` | | Use the bundled local template instead of downloading | `false` |
 | `--no-ssl-verify` | | Skip SSL certificate verification (corporate proxies) | `false` |
 | `--install` / `--no-install` | | Auto-run package-manager install after generation | _prompt_ |
+| `--yes` | `-y` | Non-interactive mode: skip all prompts, use CLI args + defaults (CI / scripts / non-TTY shells) | `false` |
 
 ## Modes
 
@@ -84,6 +85,34 @@ plugin entry in `cordis.patch.yml`. After it finishes, start DSH with `dsh web`
 ## Requirements
 
 - Node.js >= 18
+
+## Cross-terminal compatibility (PowerShell / Git Bash / CI)
+
+Interactive prompts use `inquirer`, which relies on the terminal's **raw mode**
+to intercept keystrokes. That requires `stdin` to be a TTY with working raw mode.
+
+| Environment | TTY | Raw mode | Behavior |
+| --- | --- | --- | --- |
+| PowerShell (Windows Terminal / conhost) | ✅ | ✅ | Full interactive wizard |
+| Git Bash / MinTTY | ✅ | ⚠️ broken | `dsh-plugin-create` auto-falls back to a raw-mode-free prompt (reads whole lines) |
+| Piped / CI / `TERM=dumb` / non-interactive Bash | ❌ | ❌ | Skips prompts; uses CLI args + defaults; required values still missing → clear error (no hang) |
+
+If you hit a frozen or unresponsive prompt in Bash, you have three options:
+
+```bash
+# 1) Pass everything on the command line (always works, any shell)
+npx dsh-plugin-create my-plugin -d "My plugin" -a "Jane" -m both --local
+
+# 2) One-shot non-interactive mode (accepts all defaults / args)
+npx dsh-plugin-create my-plugin --yes
+
+# 3) Run inside winpty (Git Bash only) to get a proper TTY+raw mode
+winpty npx dsh-plugin-create
+```
+
+The tool detects a broken TTY automatically and prints
+`ⓘ Using basic prompt mode (raw mode unavailable in this terminal).` when it
+switches to the fallback. No action is needed — interactivity keeps working.
 
 ## License
 

@@ -38,8 +38,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const commander_1 = require("commander");
-const inquirer_1 = __importDefault(require("inquirer"));
 const chalk_1 = __importDefault(require("chalk"));
+const interactive_1 = require("./interactive");
 const ora_1 = __importDefault(require("ora"));
 const path = __importStar(require("path"));
 const fs = __importStar(require("fs-extra"));
@@ -67,6 +67,7 @@ program
     .option('--no-ssl-verify', 'Skip SSL certificate verification (for corporate proxy environments)', false)
     .option('--install', 'Automatically run package manager install after generation', false)
     .option('--no-install', 'Skip automatic install after generation', false)
+    .option('-y, --yes', 'Non-interactive mode: accept all defaults / CLI-provided args without prompting', false)
     .action(async (nameArg, rawOpts) => {
     console.log();
     console.log(chalk_1.default.bold.cyan('  🔧 DSH Plugin Creator') +
@@ -82,6 +83,12 @@ program
     const noSslVerify = Boolean(rawOpts['no-ssl-verify'] || rawOpts.noSslVerify);
     let autoInstall = rawOpts.install === undefined ? undefined : Boolean(rawOpts.install);
     const outputFlag = String(rawOpts.output || '');
+    const yes = Boolean(rawOpts.yes);
+    const envNonInteractive = Boolean(process.env.CI) ||
+        Boolean(process.env.DSH_NONINTERACTIVE) ||
+        process.env.TERM === 'dumb';
+    // Non-interactive when explicitly requested, forced by env, or no TTY.
+    const nonInteractive = yes || envNonInteractive || !(0, interactive_1.isInteractive)();
     // ── Collect answers interactively if not provided via CLI args ────
     const prompts = [];
     if (!pluginName) {
@@ -169,24 +176,42 @@ program
             default: true,
         });
     }
-    // Execute interactive prompts
-    if (prompts.length > 0) {
-        const answers = await inquirer_1.default.prompt(prompts);
-        if (answers.name)
-            pluginName = String(answers.name);
-        if (answers.description)
-            description = String(answers.description);
-        if (answers.author)
-            author = String(answers.author);
-        if (answers.mode)
-            mode = String(answers.mode);
-        if (answers.source === 'local')
-            useLocal = true;
-        if (answers.customTemplate)
-            template = String(answers.customTemplate);
-        if (answers.install !== undefined)
-            autoInstall = Boolean(answers.install);
+    // Execute interactive prompts (with TTY / raw-mode compatibility).
+    // - PowerShell / real TTY + raw mode → inquirer
+    // - Git Bash / MinTTY (TTY but broken raw mode) → raw-mode-free fallback
+    // - no TTY / CI / --yes → skip and use args + defaults (never hang)
+    let answers = {};
+    if (prompts.length > 0 && !nonInteractive) {
+        try {
+            answers = await (0, interactive_1.promptQuestions)(prompts);
+        }
+        catch (err) {
+            if (err instanceof interactive_1.NonInteractiveError) {
+                console.log(chalk_1.default.yellow('  ⚠ ') +
+                    chalk_1.default.gray('Non-interactive environment detected; using provided arguments and defaults.'));
+            }
+            else {
+                throw err;
+            }
+        }
     }
+    if (answers.name)
+        pluginName = String(answers.name);
+    if (answers.description)
+        description = String(answers.description);
+    if (answers.author)
+        author = String(answers.author);
+    if (answers.mode)
+        mode = String(answers.mode);
+    if (answers.source === 'local')
+        useLocal = true;
+    if (answers.customTemplate)
+        template = String(answers.customTemplate);
+    if (answers.install !== undefined)
+        autoInstall = Boolean(answers.install);
+    // Parity with interactive default when running non-interactively.
+    if (nonInteractive && autoInstall === undefined)
+        autoInstall = true;
     // ── Validate ─────────────────────────────────────────────────────
     if (!(0, utils_1.isValidName)(pluginName)) {
         console.error(chalk_1.default.red(`  ✗ Invalid plugin name: "${pluginName}". Use lowercase letters, numbers, hyphens, or dots.`));
@@ -198,16 +223,31 @@ program
         ? path.resolve(outputFlag)
         : path.resolve(process.cwd(), pluginName);
     if (await fs.pathExists(outputDir)) {
-        const { confirm } = await inquirer_1.default.prompt([
-            {
-                type: 'confirm',
-                name: 'confirm',
-                message: `Directory "${outputDir}" already exists. Overwrite?`,
-                default: false,
-            },
-        ]);
-        if (!confirm) {
-            console.log(chalk_1.default.yellow('  ⚠ Aborted.'));
+        let overwrite = false;
+        if (!nonInteractive) {
+            try {
+                const res = await (0, interactive_1.promptQuestions)([
+                    {
+                        type: 'confirm',
+                        name: 'confirm',
+                        message: `Directory "${outputDir}" already exists. Overwrite?`,
+                        default: false,
+                    },
+                ]);
+                overwrite = Boolean(res.confirm);
+            }
+            catch (err) {
+                if (err instanceof interactive_1.NonInteractiveError) {
+                    overwrite = false;
+                }
+                else {
+                    throw err;
+                }
+            }
+        }
+        if (!overwrite) {
+            console.log(chalk_1.default.yellow('  ⚠ Aborted (target directory already exists).'));
+            console.log(chalk_1.default.gray(`    Remove "${outputDir}" first, or choose a different name.`));
             process.exit(0);
         }
         await fs.remove(outputDir);
