@@ -1,0 +1,15 @@
+{
+  "name": "dsh-plugin-create-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DSH plugin create monorepo (pnpm workspace)",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "dev": "pnpm -r --parallel run dev",
+    "clean": "pnpm -r run clean"
+  },
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=18"
+  }
+}

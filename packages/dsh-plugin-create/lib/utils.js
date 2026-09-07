@@ -463,4 +463,3 @@ function getLocalTemplateDir() {
     // Templates are bundled inside this package under ./templates
     return path.resolve(__dirname, '..');
 }
-//# sourceMappingURL=utils.js.map

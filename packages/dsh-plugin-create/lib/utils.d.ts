@@ -91,4 +91,3 @@ export declare function generateProject(opts: GenerateOptions, templateDir: stri
  * Returns the absolute path to the template directory.
  */
 export declare function getLocalTemplateDir(): string;
-//# sourceMappingURL=utils.d.ts.map
